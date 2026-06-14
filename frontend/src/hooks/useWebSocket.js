@@ -41,11 +41,17 @@ export function useRakshaWebSocket(callbacks = {}) {
 
           const { onNewCase, onStatusUpdate, onPanic } = callbacksRef.current
 
-          if (data.type === 'new_case') {
-            onNewCase?.(data.case)
-            if (data.case?.priority === 'critical') {
-              onPanic?.(data.case)
+          if (data.event === 'case_update') {
+            onNewCase?.(data)
+            if (data.priority === 'critical') {
+              onPanic?.(data)
             }
+            // Dispatch a global event so any component can hook into live updates
+            window.dispatchEvent(new CustomEvent('raksha-emergency', { detail: data }))
+          }
+
+          if (data.event === 'location_update') {
+            window.dispatchEvent(new CustomEvent('raksha-location', { detail: data }))
           }
 
           if (data.type === 'status_update') {

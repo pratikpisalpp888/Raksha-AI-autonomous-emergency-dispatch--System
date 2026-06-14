@@ -1,22 +1,18 @@
 import { motion } from "framer-motion"
 import { AnimatedBackground } from "@/components/raksha/animated-background"
 import Header from "../components/shared/Header"
-import DemoControls from "../components/shared/DemoControls"
+
 import { StatCards } from "@/components/raksha/stat-cards"
 import { EmergencyCases } from "@/components/raksha/emergency-cases"
 import { TacticalMap } from "@/components/raksha/tactical-map"
-import { MissionAlerts } from "@/components/raksha/mission-alerts"
+import { AgentProcess } from "@/components/raksha/agent-process"
 import { AnalyticsRow } from "@/components/raksha/analytics-row"
 import { LiveStats } from "@/components/raksha/live-stats"
 import { PanicOverlay } from "@/components/raksha/panic-overlay"
 
 export default function DashboardPage() {
   return (
-    <div className="min-h-screen bg-[#030810] text-[#F5F0FF] overflow-y-auto relative">
-      {/* Tactical CRT Overlay Effect */}
-      <div className="fixed inset-0 pointer-events-none z-[1000] opacity-[0.03] bg-[url('https://www.transparenttextures.com/patterns/carbon-fibre.png')]" />
-      <div className="fixed inset-0 pointer-events-none z-[1000] bg-gradient-to-b from-transparent via-white/[0.01] to-transparent bg-[length:100%_4px] animate-scan" />
-
+    <div className="min-h-screen bg-black text-[#F5F0FF] overflow-y-auto relative font-sans">
       {/* Animated Background */}
       <AnimatedBackground />
 
@@ -48,8 +44,8 @@ export default function DashboardPage() {
             {/* Column 2: Geographic Tactical Map */}
             <TacticalMap />
             
-            {/* Column 3: Global System Alerts */}
-            <MissionAlerts />
+            {/* Column 3: Live Agent Processing Pipeline */}
+            <AgentProcess />
           </div>
 
           {/* Bottom Data Analytics Section */}
@@ -65,18 +61,6 @@ export default function DashboardPage() {
         <span className="text-[9px] font-black tracking-[0.3em] text-white/40 uppercase">System Status: Operational</span>
       </div>
 
-      {/* Demo Controls Panel — Fixed bottom-right, always visible */}
-      <DemoControls />
-
-      <style>{`
-        @keyframes scan {
-          from { background-position: 0 0; }
-          to { background-position: 0 100%; }
-        }
-        .animate-scan {
-          animation: scan 10s linear infinite;
-        }
-      `}</style>
     </div>
   )
 }

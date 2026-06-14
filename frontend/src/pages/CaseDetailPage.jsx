@@ -5,13 +5,36 @@ import L from "leaflet"
 import "leaflet/dist/leaflet.css"
 import { getCase, updateCaseStatus, resolveCase, updateCase } from '../services/api'
 import { motion } from 'framer-motion'
-import { ArrowLeft, Phone, Clock, Activity, CheckCircle, AlertTriangle, Send } from 'lucide-react'
+import { ArrowLeft, Phone, Clock, Activity, CheckCircle, AlertTriangle, Send, BrainCircuit, ActivitySquare, Map as MapIcon, Zap } from 'lucide-react'
+import { useRakshaWebSocket } from '../hooks/useWebSocket'
 
 const EMOTION_COLOR = {
   panic: '#FF2D55', distressed: '#FF9933', concerned: '#FFD600', calm: '#00E676'
 }
 const PRIORITY_COLOR = {
   critical: '#FF2D55', high: '#FF9933', medium: '#FFD600', low: '#00E676'
+}
+
+function ConfidenceGauge({ score, gate }) {
+  const percentage = Math.round((score || 0) * 100);
+  const color = gate === 'red' ? '#FF2D55' : gate === 'yellow' ? '#FFD60A' : '#00E676';
+  const radius = 30;
+  const circumference = 2 * Math.PI * radius;
+  const strokeDashoffset = circumference - (percentage / 100) * circumference;
+
+  return (
+    <div style={{ position: 'relative', width: 80, height: 80, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <svg width="80" height="80" style={{ transform: 'rotate(-90deg)' }}>
+        <circle cx="40" cy="40" r={radius} fill="transparent" stroke="rgba(255,255,255,0.05)" strokeWidth="6" />
+        <circle cx="40" cy="40" r={radius} fill="transparent" stroke={color} strokeWidth="6" 
+          strokeDasharray={circumference} strokeDashoffset={strokeDashoffset} strokeLinecap="round" 
+          style={{ transition: 'stroke-dashoffset 1s ease-out' }} />
+      </svg>
+      <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+        <span style={{ fontSize: 16, fontWeight: 900, color: '#fff' }}>{percentage}%</span>
+      </div>
+    </div>
+  )
 }
 
 function StatusBadge({ status }) {
@@ -38,7 +61,19 @@ export default function CaseDetailPage() {
   const [caseData, setCaseData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [liveTrace, setLiveTrace] = useState(null)
   const [actionLoading, setActionLoading] = useState(false)
+  
+  // Listen for real-time Agent 4 updates for this specific case
+  useRakshaWebSocket({
+    onNewCase: (newCase) => {
+      if (newCase.id === caseId || newCase.case_id === caseId) {
+        setLiveTrace(newCase)
+        // Auto-update base case data if we get a live hit
+        if (!caseData) setCaseData(newCase)
+      }
+    }
+  })
 
   useEffect(() => {
     if (!caseId) return
@@ -154,7 +189,7 @@ export default function CaseDetailPage() {
 
           {/* Overview Card */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
-            style={{ background: 'rgba(4,14,30,0.9)', border: `1px solid ${emotionColor}33`, borderRadius: 16, padding: 24 }}>
+            className="cyber-card" style={{ padding: 24, border: `1px solid ${emotionColor}33` }}>
             <h3 style={{ margin: '0 0 16px', fontSize: 13, color: '#7B8FA8', letterSpacing: '0.15em' }}>📋 CASE OVERVIEW</h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 20 }}>
               <div>
@@ -172,9 +207,61 @@ export default function CaseDetailPage() {
             </div>
           </motion.div>
 
+          {/* 4-Agent Decision Trace (Phase 4) */}
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
+            className="cyber-card" style={{ border: '1px solid rgba(41,121,255,0.2)', padding: 24, position: 'relative' }}>
+            <div style={{ position: 'absolute', top: 0, left: 0, width: 4, height: '100%', background: '#2979FF' }} />
+            <h3 style={{ margin: '0 0 16px', fontSize: 13, color: '#2979FF', letterSpacing: '0.15em', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <BrainCircuit size={16} /> 4-AGENT DECISION TRACE (LIVE)
+            </h3>
+            
+            {liveTrace ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <div style={{ display: 'flex', gap: 24, alignItems: 'center', background: 'rgba(255,255,255,0.02)', padding: 16, borderRadius: 12 }}>
+                  <ConfidenceGauge score={liveTrace.confidence_score} gate={liveTrace.gate} />
+                  <div>
+                    <p style={{ margin: '0 0 4px', fontSize: 10, color: '#7B8FA8', letterSpacing: '0.1em', uppercase: 'true' }}>ORCHESTRATOR (AGENT 4)</p>
+                    <p style={{ margin: 0, color: '#fff', fontSize: 16, fontWeight: 700 }}>
+                      Gate: <span style={{ color: liveTrace.gate === 'red' ? '#FF2D55' : liveTrace.gate === 'yellow' ? '#FFD60A' : '#00E676' }}>{liveTrace.gate?.toUpperCase()}</span>
+                    </p>
+                    <p style={{ margin: '4px 0 0', fontSize: 12, color: '#B0BEC5' }}>"{liveTrace.final_response}"</p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                  {/* Agent 1 */}
+                  <div style={{ background: 'rgba(255,45,85,0.05)', border: '1px solid rgba(255,45,85,0.15)', padding: 12, borderRadius: 8 }}>
+                    <p style={{ margin: '0 0 8px', fontSize: 10, color: '#FF2D55', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><ActivitySquare size={12}/> AGENT 1: PERCEPTION</p>
+                    <p style={{ margin: '0 0 4px', fontSize: 12, color: '#fff' }}>Distress Score: <span style={{ color: '#FF2D55', fontWeight: 700 }}>{liveTrace.distress_score}/100</span></p>
+                    <p style={{ margin: 0, fontSize: 11, color: '#7B8FA8' }}>Keywords: {liveTrace.keywords?.join(', ')}</p>
+                  </div>
+                  
+                  {/* Agent 2 */}
+                  <div style={{ background: 'rgba(0,230,118,0.05)', border: '1px solid rgba(0,230,118,0.15)', padding: 12, borderRadius: 8 }}>
+                    <p style={{ margin: '0 0 8px', fontSize: 10, color: '#00E676', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><MapIcon size={12}/> AGENT 2: CONTEXT</p>
+                    <p style={{ margin: '0 0 4px', fontSize: 12, color: '#fff' }}>Nearest: <span style={{ color: '#00E676', fontWeight: 700 }}>{liveTrace.nearest_resource || 'Police Station'}</span></p>
+                    <p style={{ margin: 0, fontSize: 11, color: '#7B8FA8' }}>Risk: {liveTrace.risk_factors?.join(', ')}</p>
+                  </div>
+                </div>
+
+                {/* Agent 3 */}
+                <div style={{ background: 'rgba(255,153,51,0.05)', border: '1px solid rgba(255,153,51,0.15)', padding: 16, borderRadius: 8 }}>
+                  <p style={{ margin: '0 0 8px', fontSize: 10, color: '#FF9933', display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700 }}><Zap size={12}/> AGENT 3: REASONING</p>
+                  <p style={{ margin: '0 0 4px', fontSize: 13, color: '#fff', fontStyle: 'italic' }}>"{liveTrace.reasoning}"</p>
+                  <p style={{ margin: 0, fontSize: 13, color: '#FF9933', fontWeight: 700 }}>Action: {liveTrace.action_plan}</p>
+                </div>
+              </div>
+            ) : (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 12, opacity: 0.5 }}>
+                <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#2979FF', animation: 'pulse 1.5s infinite' }} />
+                <span style={{ fontSize: 12, color: '#7B8FA8', fontFamily: 'monospace' }}>Waiting for real-time Agent payload...</span>
+              </div>
+            )}
+          </motion.div>
+
           {/* Transcript */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }}
-            style={{ background: 'rgba(4,14,30,0.9)', border: '1px solid rgba(255,107,0,0.12)', borderRadius: 16, padding: 24 }}>
+            className="cyber-card" style={{ padding: 24 }}>
             <h3 style={{ margin: '0 0 16px', fontSize: 13, color: '#7B8FA8', letterSpacing: '0.15em' }}>🎤 CALL TRANSCRIPT</h3>
             <p style={{ margin: 0, color: '#B0BEC5', fontSize: 14, lineHeight: 1.8, fontStyle: 'italic', whiteSpace: 'pre-wrap' }}>
               "{caseData?.raw_transcript || 'No transcript available'}"
@@ -212,7 +299,7 @@ export default function CaseDetailPage() {
 
           {/* Location */}
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }}
-            style={{ background: 'rgba(4,14,30,0.9)', border: '1px solid rgba(255,107,0,0.12)', borderRadius: 16, padding: 24 }}>
+            className="cyber-card" style={{ padding: 24 }}>
             <h3 style={{ margin: '0 0 16px', fontSize: 13, color: '#7B8FA8', letterSpacing: '0.15em' }}>📍 LOCATION DETAILS</h3>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
               <div>
@@ -224,7 +311,7 @@ export default function CaseDetailPage() {
               <div>
                 <p style={{ margin: '0 0 4px', fontSize: 10, color: '#7B8FA8' }}>CITY / STATE</p>
                 <p style={{ margin: 0, color: '#F5F0FF', fontSize: 14, fontWeight: 600 }}>
-                  {caseData?.location_city || '—'}, {caseData?.location_state || 'Karnataka'}
+                  {caseData?.location_city || '—'}, {caseData?.location_state || '—'}
                 </p>
               </div>
               {caseData?.location_lat && (
@@ -265,7 +352,7 @@ export default function CaseDetailPage() {
 
           {/* Caller Info */}
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}
-            style={{ background: 'rgba(4,14,30,0.9)', border: '1px solid rgba(255,107,0,0.12)', borderRadius: 16, padding: 20 }}>
+            className="cyber-card" style={{ padding: 20 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 13, color: '#7B8FA8', letterSpacing: '0.15em' }}>📞 CALLER INFO</h3>
             {[
               { icon: <Phone size={13} />, label: 'Phone', value: caseData?.caller_phone },
@@ -285,7 +372,7 @@ export default function CaseDetailPage() {
 
           {/* Dispatch Status */}
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.1 }}
-            style={{ background: 'rgba(4,14,30,0.9)', border: '1px solid rgba(255,107,0,0.12)', borderRadius: 16, padding: 20 }}>
+            className="cyber-card" style={{ padding: 20 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 13, color: '#7B8FA8', letterSpacing: '0.15em' }}>🚔 DISPATCH STATUS</h3>
             {[
               { label: 'Help Dispatched', value: caseData?.help_dispatched ? '✅ Yes' : '❌ No' },
@@ -302,7 +389,7 @@ export default function CaseDetailPage() {
 
           {/* Notes */}
           <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: 0.2 }}
-            style={{ background: 'rgba(4,14,30,0.9)', border: '1px solid rgba(255,107,0,0.12)', borderRadius: 16, padding: 20 }}>
+            className="cyber-card" style={{ padding: 20 }}>
             <h3 style={{ margin: '0 0 14px', fontSize: 13, color: '#7B8FA8', letterSpacing: '0.15em' }}>📝 AGENT NOTES</h3>
             <textarea 
               value={caseData?.notes || ''}

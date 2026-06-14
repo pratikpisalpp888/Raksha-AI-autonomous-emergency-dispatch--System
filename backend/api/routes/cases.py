@@ -266,4 +266,17 @@ async def resolve_case(case_id: str, db: AsyncSession = Depends(get_db)):
     case.resolved_at = datetime.utcnow()
     await db.commit()
     await db.refresh(case)
+    
+    # Broadcast status update so frontend dashboards remove it from active lists
+    try:
+        from api.routes.dashboard import manager
+        await manager.broadcast({
+            "type": "status_update",
+            "event": "case_resolved",
+            "id": case.id,
+            "status": "resolved"
+        })
+    except Exception as e:
+        print(f"⚠️ Resolve broadcast failed: {e}")
+        
     return case

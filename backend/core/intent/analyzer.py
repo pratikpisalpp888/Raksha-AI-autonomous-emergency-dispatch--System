@@ -2,7 +2,8 @@ import json
 import logging
 from typing import Dict, Any
 from datetime import datetime
-from openai import AsyncOpenAI
+from google import genai
+from google.genai import types
 
 from config import get_settings
 
@@ -78,24 +79,23 @@ ESCALATE TO HUMAN when:
 
     def __init__(self):
         settings = get_settings()
-        self.openai_client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
+        self.gemini_client = genai.Client(api_key=settings.GEMINI_API_KEY)
 
     async def analyze(self, transcript: str, language: str, emotion_level: str, emotion_score: float) -> Dict[str, Any]:
         user_message = f"Transcript: {transcript}\nDetected Language: {language}\nEmotion Level: {emotion_level}\nEmotion Score: {emotion_score}\n"
         
         try:
-            response = await self.openai_client.chat.completions.create(
-                model="gpt-4o-mini",
-                temperature=0.2,
-                response_format={"type": "json_object"},
-                max_tokens=1000,
-                messages=[
-                    {"role": "system", "content": self.SYSTEM_PROMPT},
-                    {"role": "user", "content": user_message}
-                ]
+            response = await self.gemini_client.aio.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=user_message,
+                config=types.GenerateContentConfig(
+                    system_instruction=self.SYSTEM_PROMPT,
+                    temperature=0.2,
+                    response_mime_type="application/json",
+                ),
             )
             
-            raw_content = response.choices[0].message.content
+            raw_content = response.text
             result = json.loads(raw_content)
 
             if emotion_level == "panic":
@@ -103,7 +103,7 @@ ESCALATE TO HUMAN when:
                 result["needs_immediate_dispatch"] = True
 
             result["processing_timestamp"] = datetime.utcnow().isoformat()
-            result["model_used"] = "gpt-4o-mini"
+            result["model_used"] = "gemini-2.5-flash"
             result["emotion_factored"] = True
             
             return result

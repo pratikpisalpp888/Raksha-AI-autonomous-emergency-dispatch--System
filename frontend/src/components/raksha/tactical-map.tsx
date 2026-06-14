@@ -1,3 +1,4 @@
+import React from "react"
 import { motion } from "framer-motion"
 import { MapPin, Radio, RefreshCw, Shield } from "lucide-react"
 import { useEffect, useState, useCallback } from "react"
@@ -18,23 +19,23 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 })
 
-// Navi Mumbai Center
-const DEFAULT_CENTER: [number, number] = [12.9716, 77.5946] // Central Bengaluru
-const DEFAULT_ZOOM = 12
+// Center of India — zoomed out to show the whole country
+const DEFAULT_CENTER: [number, number] = [20.5937, 78.9629]
+const DEFAULT_ZOOM = 5
 
 const emotionColors = {
-  panic: "#FF0000",      // Vibrant Red
-  distressed: "#FF6600",   // Strong Orange
-  concerned: "#FFCC00",   // Amber
-  calm: "#00FF88",        // Neon Green
+  panic: "#FF2D55",
+  distressed: "#FF6B2B",
+  concerned: "#FFD60A",
+  calm: "#00E676",
   unknown: "#7B8FA8",
 }
 
 const priorityColors = {
-  critical: "#FF0000",
-  high: "#FF6600",
-  medium: "#FFCC00",
-  low: "#00FF88",
+  critical: "#FF2D55",
+  high: "#FF6B2B",
+  medium: "#FFD60A",
+  low: "#00E676",
 }
 
 const unitColors = {
@@ -49,8 +50,8 @@ const createPulseIcon = (color: string) => {
     className: "custom-pulse-icon",
     html: `
       <div class="pulse-wrapper">
-        <div class="pulse-dot" style="background-color: ${color}; box-shadow: 0 0 15px ${color};"></div>
-        <div class="pulse-ring" style="border-color: ${color};"></div>
+        <div class="pulse-dot" style="background-color: ${color}; box-shadow: 0 0 8px ${color}60;"></div>
+        <div class="pulse-ring" style="border-color: ${color}; opacity: 0.4;"></div>
       </div>
     `,
     iconSize: [20, 20],
@@ -66,13 +67,14 @@ const createStationIcon = (color: string) => {
       <div style="
         width: 22px; 
         height: 22px; 
-        background-color: ${color}; 
-        border-radius: 6px; 
-        border: 2px solid white;
+        background-color: ${color}20; 
+        border-radius: 8px; 
+        border: 1.5px solid ${color}80;
         display: flex;
         align-items: center;
         justify-content: center;
-        box-shadow: 0 0 15px ${color};
+        backdrop-filter: blur(6px);
+        box-shadow: 0 0 10px ${color}30;
       ">
         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
       </div>
@@ -136,9 +138,57 @@ export function TacticalMap() {
 
   useEffect(() => {
     fetchMarkers()
-    const handleNewEmergency = () => fetchMarkers()
+    // When a live emergency arrives via WebSocket, add the dot instantly
+    const handleNewEmergency = (e: any) => {
+      const d = e.detail;
+      const lat = d.lat || d.location_lat;
+      const lng = d.lng || d.location_lng;
+      if (lat && lng) {
+        const newMarker = {
+          case_id: d.case_id || 'LIVE',
+          lat: lat,
+          lng: lng,
+          priority: d.priority?.toLowerCase() || 'medium',
+          emotion: d.emotion?.toLowerCase() || 'unknown',
+          intent: d.action_plan || d.intent || 'Emergency',
+        };
+        setEmergencies(prev => [newMarker, ...prev]);
+        setMapCenter([lat, lng]);
+        setMapZoom(14);
+      }
+    }
     window.addEventListener('raksha-emergency', handleNewEmergency)
-    return () => window.removeEventListener('raksha-emergency', handleNewEmergency)
+    
+    // Listen for real-time GPS location updates from the SMS link
+    const handleLocationUpdate = (e: any) => {
+      const d = e.detail;
+      if (d.lat && d.lng) {
+        setEmergencies(prev => {
+          // Update existing marker or add a new one if not found
+          const exists = prev.find(m => m.case_id === d.call_sid);
+          if (exists) {
+            return prev.map(m => m.case_id === d.call_sid ? { ...m, lat: d.lat, lng: d.lng } : m);
+          } else {
+            return [{
+              case_id: d.call_sid || 'GPS',
+              lat: d.lat,
+              lng: d.lng,
+              priority: 'high', // Assume high priority since it's an active call tracking GPS
+              emotion: 'unknown',
+              intent: 'GPS Tracking Active'
+            }, ...prev];
+          }
+        });
+        setMapCenter([d.lat, d.lng]);
+        setMapZoom(16); // Zoom in closer for precise GPS
+      }
+    }
+    window.addEventListener('raksha-location', handleLocationUpdate)
+    
+    return () => {
+      window.removeEventListener('raksha-emergency', handleNewEmergency)
+      window.removeEventListener('raksha-location', handleLocationUpdate)
+    }
   }, [fetchMarkers])
 
   // 🔄 Reset map markers on global reset event
@@ -154,7 +204,7 @@ export function TacticalMap() {
 
   return (
     <motion.div
-      className="cyber-card h-[520px] flex flex-col overflow-hidden relative border border-white/5 shadow-2xl group"
+      className="liquid-glass h-[520px] flex flex-col overflow-hidden relative rounded-[28px] shadow-2xl group"
       initial={{ x: 60, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ delay: 0.6, duration: 0.5 }}
@@ -352,14 +402,14 @@ export function TacticalMap() {
           background: #030810 !important;
         }
         .leaflet-popup-content-wrapper {
-          background: rgba(3, 8, 16, 0.95) !important;
+          background: rgba(0, 0, 0, 0.7) !important;
           backdrop-filter: blur(10px);
           color: white !important;
-          border: 1px solid rgba(255,107,0,0.3);
-          border-radius: 12px !important;
+          border: 1px solid rgba(255, 255, 255, 0.1);
+          border-radius: 16px !important;
         }
         .leaflet-popup-tip {
-          background: #030810 !important;
+          background: rgba(0, 0, 0, 0.7) !important;
         }
       `}</style>
     </motion.div>

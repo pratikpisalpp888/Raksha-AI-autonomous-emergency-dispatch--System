@@ -1,5 +1,4 @@
-import spacy
-import googlemaps
+
 import httpx
 import re
 import logging
@@ -31,24 +30,14 @@ class LocationExtractor:
 
     def __init__(self):
         settings = get_settings()
-        try:
-            self.nlp = spacy.load("en_core_web_sm")
-        except:
-            self.nlp = None
-        self.gmaps = googlemaps.Client(key=settings.GOOGLE_MAPS_API_KEY) if settings.GOOGLE_MAPS_API_KEY else None
+        self.nlp = None
         self.cache = {}
 
     def extract_from_text(self, text: str) -> Dict[str, Any]:
         found_locations = []
         raw_mentions = []
         
-        if self.nlp:
-            doc = self.nlp(text)
-            for ent in doc.ents:
-                if ent.label_ in ["GPE", "LOC", "FAC"]:
-                    raw_mentions.append(ent.text)
-                    found_locations.append(ent.text.lower())
-        
+
         patterns = [
             r"(.+?)\s+mein hoon",
             r"(.+?)\s+ke paas",
@@ -87,32 +76,44 @@ class LocationExtractor:
         }
 
     async def geocode_location(self, location_text: str, city: str = "Bangalore") -> Dict[str, Any]:
-        if not self.gmaps:
-            return {"success": False, "error": "Google Maps not configured"}
+        # User requested to switch directly to OpenStreetMap to avoid Google Maps errors
+        return await self._geocode_osm(location_text, city)
 
-        query = f"{location_text}, {city}, Karnataka, India"
+    async def _geocode_osm(self, location_text: str, city: str) -> Dict[str, Any]:
+        # Build query: "location, city, India" — no hardcoded state
+        parts = [location_text]
+        if city and city.lower() != location_text.lower():
+            parts.append(city)
+        parts.append("India")
+        query = ", ".join(parts)
+        
         if query in self.cache:
             return self.cache[query]
-
+            
         try:
-            geocode_result = self.gmaps.geocode(query)
-            if geocode_result:
-                res = geocode_result[0]
-                loc = res['geometry']['location']
-                result = {
-                    "success": True,
-                    "lat": loc['lat'],
-                    "lng": loc['lng'],
-                    "formatted_address": res['formatted_address'],
-                    "place_id": res['place_id'],
-                    "accuracy": res['geometry']['location_type'],
-                    "error": None
-                }
-                self.cache[query] = result
-                return result
-            else:
-                return {"success": False, "error": "No results found"}
+            headers = {"User-Agent": "RakshaAI/1.0"}
+            params = {"q": query, "format": "json", "limit": 1, "countrycodes": "in"}
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                resp = await client.get("https://nominatim.openstreetmap.org/search", params=params, headers=headers)
+                if resp.status_code == 200:
+                    data = resp.json()
+                    if data:
+                        result = {
+                            "success": True,
+                            "lat": float(data[0]["lat"]),
+                            "lng": float(data[0]["lon"]),
+                            "formatted_address": data[0]["display_name"],
+                            "place_id": data[0]["place_id"],
+                            "accuracy": "OSM",
+                            "error": None
+                        }
+                        self.cache[query] = result
+                        logger.info(f"[Geocode] '{query}' → {result['lat']},{result['lng']}")
+                        return result
+            logger.warning(f"[Geocode] No results for: {query}")
+            return {"success": False, "error": "OSM no results"}
         except Exception as e:
+            logger.error(f"OSM fallback failed: {e}")
             return {"success": False, "error": str(e)}
 
     async def process_location(self, transcript: str) -> Dict[str, Any]:

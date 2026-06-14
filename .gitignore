@@ -12,6 +12,7 @@ venv/
 .venv/
 raksha.db
 backend/raksha.db
+ngrok.exe
 
 # Environment & Secrets
 .env

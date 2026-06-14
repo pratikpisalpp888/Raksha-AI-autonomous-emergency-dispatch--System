@@ -6,7 +6,6 @@ import {
   Route, 
   Navigate,
 } from 'react-router-dom'
-import CinematicIntro from './components/intro/CinematicIntro'
 import { AuthProvider, useAuth } from './context/AuthContext'
 
 // ─── Route Guards ──────────────────────────────────────────
@@ -35,27 +34,20 @@ function PublicRoute({ children }) {
 }
 
 // ─── Main Content Wrapper ──────────────────────────────────
+import LandingPage from './pages/LandingPage'
 import LoginPage from './pages/LoginPage'
 import DashboardPage from './pages/DashboardPage'
 import CaseDetailPage from './pages/CaseDetailPage'
-import LiveCallPage from './pages/LiveCallPage'
 import ReportsPage from './pages/ReportsPage'
+import { GlobalWebSocket } from './components/shared/GlobalWebSocket'
 
 function AppContent() {
-  // SET TO FALSE TO BYPASS BLANK INTRO FOR DEBUGGING
-  const [showIntro, setShowIntro] = useState(true)
-
-  const handleIntroComplete = () => {
-    setShowIntro(false)
-  }
-
-  if (showIntro) {
-    return <CinematicIntro onComplete={handleIntroComplete} />
-  }
-
   return (
     <BrowserRouter>
+      <GlobalWebSocket />
       <Routes>
+        <Route path="/" element={<LandingPage />} />
+
         <Route path="/login" element={
           <PublicRoute>
             <LoginPage />
@@ -74,12 +66,6 @@ function AppContent() {
           </ProtectedRoute>
         } />
 
-        <Route path="/calls" element={
-          <ProtectedRoute>
-            <LiveCallPage />
-          </ProtectedRoute>
-        } />
-
         <Route path="/reports" element={
           <ProtectedRoute>
             <ReportsPage />
@@ -87,7 +73,6 @@ function AppContent() {
         } />
 
         {/* Default redirects */}
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

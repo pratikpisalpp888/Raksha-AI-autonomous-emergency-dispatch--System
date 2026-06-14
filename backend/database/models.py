@@ -8,6 +8,7 @@ class Case(Base):
     __tablename__ = "cases"
 
     id = Column(String, primary_key=True, index=True)
+
     caller_phone = Column(String(20), nullable=False)
     caller_name = Column(String(100), nullable=True)
     language_detected = Column(String(20), nullable=False)
@@ -20,7 +21,7 @@ class Case(Base):
     location_raw = Column(Text, nullable=True)
     location_area = Column(String(200), nullable=True)
     location_city = Column(String(100), nullable=True)
-    location_state = Column(String(100), default="Karnataka")
+    location_state = Column(String(100), nullable=True)
     location_lat = Column(Float, nullable=True)
     location_lng = Column(Float, nullable=True)
     location_confidence = Column(Float, default=0.0)

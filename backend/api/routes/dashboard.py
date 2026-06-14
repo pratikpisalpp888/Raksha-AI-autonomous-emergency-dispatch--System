@@ -1,8 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, and_
-from typing import List, Dict, Any
-from datetime import datetime, timedelta
+from typing import List, Dict, Any, cast
+from datetime import datetime, timedelta, timezone
 from pydantic import BaseModel
 import asyncio
 import json
@@ -44,7 +44,7 @@ class ConnectionManager:
         try:
             await websocket.accept()
             self.active_connections.append(websocket)
-            client_id = f"{websocket.client.host}:{websocket.client.port}"
+            client_id = f"{websocket.client.host}:{websocket.client.port}" if websocket.client else "unknown"
             print(f"✅ [WS] CONNECTED: {client_id} | Total active: {len(self.active_connections)}")
         except Exception as e:
             print(f"❌ [WS] ACCEPT FAILED: {e}")
@@ -142,13 +142,14 @@ async def get_heatmap_data(db: AsyncSession = Depends(get_db)):
 
         items = []
         for case in cases:
+            c: Any = case
             items.append(HeatmapItem(
-                lat=case.location_lat,
-                lng=case.location_lng,
-                priority=(case.priority or "medium").lower(),
-                case_id=case.id,
-                intent=case.intent_type,
-                emotion=(case.emotion_level or "unknown").lower()
+                lat=float(c.location_lat),
+                lng=float(c.location_lng),
+                priority=(c.priority or "medium").lower(),
+                case_id=str(c.id),
+                intent=str(c.intent_type or "unknown"),
+                emotion=(c.emotion_level or "unknown").lower()
             ))
         return items
     except Exception as e:
@@ -165,19 +166,13 @@ async def get_units(db: AsyncSession = Depends(get_db)):
         
         final_units = []
         
-        # 2. Add fallback/static units
-        if not units:
-            final_units.extend([
-                UnitItem(id="999", name="Navi Mumbai HQ", type="police", lat=19.0330, lng=73.0297, is_available=True),
-                UnitItem(id="998", name="Hebbal Response Team", type="police", lat=13.0354, lng=77.5988, is_available=True),
-            ])
-        else:
-            final_units.extend([
-                UnitItem(
-                    id=str(u.id), name=u.unit_name, type=u.unit_type,
-                    lat=u.current_lat, lng=u.current_lng, is_available=u.is_available
-                ) for u in units if u.current_lat and u.current_lng
-            ])
+        for u in units:
+            if u.current_lat and u.current_lng:
+                unit: Any = u
+                final_units.append(UnitItem(
+                    id=str(unit.id), name=str(unit.unit_name), type=str(unit.unit_type),
+                    lat=float(unit.current_lat), lng=float(unit.current_lng), is_available=bool(unit.is_available)
+                ))
 
         # 3. DISCOVER nearby stations from recent cases (last 1 hour)
         past_1h = datetime.utcnow() - timedelta(hours=1)
@@ -187,7 +182,7 @@ async def get_units(db: AsyncSession = Depends(get_db)):
         
         for case in active_cases:
             try:
-                station_info = json.loads(case.notes)
+                station_info = json.loads(str(case.notes))
                 if station_info and "lat" in station_info:
                     # Check if we already added a station with this name
                     if not any(u.name == station_info["name"] for u in final_units):

@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><Response><Say language="hi-IN">कृपया प्रतीक्षा करें, हम आपको अधिकारी से जोड़ रहे हैं।</Say><Dial timeout="30"><Number>+919876543210</Number></Dial><Say language="en-IN">The officer is currently unavailable. Please call 112 immediately.</Say></Response>

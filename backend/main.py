@@ -4,12 +4,16 @@ from contextlib import asynccontextmanager
 import uvicorn
 
 from database.connection import init_db
-from api.routes import cases, dashboard, webhook, simulate
+from api.routes import cases, dashboard, webhook
+
+from services.sarvam_service import sarvam_service
 
 # Lifespan manager to run DB init on startup
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    # Pre-cache the TTS greetings so first call latency is 0ms
+    await sarvam_service.warmup()
     yield
 
 # राक्षा AI — मुख्य सर्वर
@@ -31,11 +35,10 @@ app.add_middleware(
 app.include_router(cases.router)
 app.include_router(dashboard.router)
 app.include_router(webhook.router)
-app.include_router(simulate.router)
 
 @app.get("/")
 async def root():
-    return {"message": "Raksha AI Backend Running", "status": "active", "version": "1.0.0"}
+    return {"message": "Raksha AI Backend Running", "status": "active", "version": "2.0.0", "agents": 4}
 
 @app.get("/health")
 async def health():

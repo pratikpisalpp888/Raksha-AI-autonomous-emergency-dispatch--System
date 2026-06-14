@@ -5,7 +5,7 @@ import asyncio
 import httpx
 import time
 from typing import Dict, Any, Optional
-from openai import AsyncOpenAI
+from services.sarvam_service import sarvam_service
 
 from config import get_settings
 from .language_utils import normalize_language_code
@@ -21,8 +21,7 @@ logger = logging.getLogger(__name__)
 class SpeechProcessor:
     def __init__(self):
         settings = get_settings()
-        self.openai_client = AsyncOpenAI(api_key=settings.OPENAI_API_KEY)
-        self.hume_api_key = settings.HUME_API_KEY
+        pass
         
         self.supported_languages = ["hi", "kn", "en", "te", "ta", "mr", "gu", "bn"]
         self.language_mapping = {
@@ -40,41 +39,30 @@ class SpeechProcessor:
         return {"valid": True, "reason": "Valid audio"}
 
     async def transcribe_audio(self, audio_bytes: bytes, hint_language: Optional[str] = None) -> Dict[str, Any]:
-        temp_file_path = ""
         try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_file:
-                tmp_file.write(audio_bytes)
-                temp_file_path = tmp_file.name
-
-            with open(temp_file_path, "rb") as audio_file:
-                kwargs = {
-                    "model": "whisper-1",
-                    "file": audio_file,
-                    "response_format": "verbose_json"
+            # Use Sarvam STT service for transcription
+            transcript = await sarvam_service.transcribe_audio(audio_bytes)
+            if not transcript:
+                return {
+                    "success": False,
+                    "text": "",
+                    "language_code": "en",
+                    "language_name": "english",
+                    "confidence": 0.0,
+                    "duration_seconds": 0.0,
+                    "error": "Sarvam STT failed"
                 }
-                if hint_language and hint_language in self.supported_languages:
-                    kwargs["language"] = hint_language
-
-                response = await self.openai_client.audio.transcriptions.create(**kwargs)
-            
-            response_dict = response.model_dump() if hasattr(response, "model_dump") else dict(response)
-
-            text = response_dict.get("text", "")
-            lang_code = response_dict.get("language", "en")
-            
-            lang_code = normalize_language_code(lang_code)
-            lang_name = self.language_mapping.get(lang_code, "unknown")
-            duration = response_dict.get("duration", 0.0)
-
-            logger.info(f"Transcribed {duration}s audio in {lang_name}")
-
+            # Sarvam returns English text; assume language based on detection elsewhere
+            lang_code = "en"
+            lang_name = self.language_mapping.get(lang_code, "english")
+            logger.info(f"[Sarvam STT] Transcribed audio: {transcript[:50]}...")
             return {
                 "success": True,
-                "text": text,
+                "text": transcript,
                 "language_code": lang_code,
                 "language_name": lang_name,
                 "confidence": 0.95,
-                "duration_seconds": duration,
+                "duration_seconds": 0.0,
                 "error": None
             }
 
@@ -89,106 +77,12 @@ class SpeechProcessor:
                 "duration_seconds": 0.0,
                 "error": str(e)
             }
-        finally:
-            if temp_file_path and os.path.exists(temp_file_path):
-                os.remove(temp_file_path)
 
     async def detect_emotion_from_audio(self, audio_bytes: bytes) -> Dict[str, Any]:
-        temp_file_path = ""
-        try:
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp_file:
-                tmp_file.write(audio_bytes)
-                temp_file_path = tmp_file.name
-
-            url = "https://api.hume.ai/v0/batch/jobs"
-            headers = {"X-Hume-Api-Key": self.hume_api_key}
-            
-            async with httpx.AsyncClient() as client:
-                with open(temp_file_path, "rb") as f:
-                    files = {"file": f}
-                    data = {"models": '{"prosody": {}}'}
-                    response = await client.post(url, headers=headers, data=data, files=files)
-                
-                if response.status_code != 200:
-                    raise EmotionDetectionFailedError(f"Hume API Error: {response.text}")
-                
-                job_id = response.json().get("job_id")
-                
-                poll_url = f"https://api.hume.ai/v0/batch/jobs/{job_id}"
-                max_retries = 15
-                for _ in range(max_retries):
-                    await asyncio.sleep(2)
-                    status_resp = await client.get(poll_url, headers=headers)
-                    if status_resp.status_code == 200:
-                        status_data = status_resp.json()
-                        state = status_data.get("state", {}).get("status")
-                        if state == "COMPLETED":
-                            pred_url = f"{poll_url}/predictions"
-                            pred_resp = await client.get(pred_url, headers=headers)
-                            predictions = pred_resp.json()
-                            break
-                        elif state == "FAILED":
-                            raise EmotionDetectionFailedError("Hume AI job failed")
-                else:
-                    raise EmotionDetectionFailedError("Hume AI job timed out")
-            
-            emotions = {}
-            try:
-                raw_emotions = predictions[0]['results']['predictions'][0]['models']['prosody']['grouped_predictions'][0]['predictions'][0]['emotions']
-                for e in raw_emotions:
-                    emotions[e['name']] = e['score']
-            except (KeyError, IndexError, TypeError):
-                emotions = {}
-
-            if not emotions:
-                raise EmotionDetectionFailedError("No emotions parsed")
-
-            fear = emotions.get("Fear", 0.0)
-            terror = emotions.get("Terror", 0.0)
-            horror = emotions.get("Horror", 0.0)
-            distress = emotions.get("Distress", 0.0)
-            sadness = emotions.get("Sadness", 0.0)
-
-            if fear > 0.6 or terror > 0.6 or horror > 0.6:
-                emotion_level = "panic"
-                urgency = 4
-            elif fear > 0.35 or distress > 0.6:
-                emotion_level = "distressed"
-                urgency = 3
-            elif distress > 0.3 or sadness > 0.5:
-                emotion_level = "concerned"
-                urgency = 2
-            else:
-                emotion_level = "calm"
-                urgency = 1
-
-            dominant_emotion = max(emotions.items(), key=lambda x: x[1])[0] if emotions else "Unknown"
-
-            return {
-                "success": True,
-                "emotion_level": emotion_level,
-                "emotion_score": max(fear, terror, horror, distress, sadness, 0.1),
-                "urgency_level": urgency,
-                "raw_emotions": emotions,
-                "dominant_emotion": dominant_emotion,
-                "error": None
-            }
-                
-        except Exception as e:
-            logger.error(f"Emotion detection failed: {e}")
-            return {
-                "success": False,
-                "emotion_level": "calm",
-                "emotion_score": 0.0,
-                "urgency_level": 1,
-                "raw_emotions": {},
-                "dominant_emotion": "Unknown",
-                "error": str(e)
-            }
-        finally:
-            if temp_file_path and os.path.exists(temp_file_path):
-                os.remove(temp_file_path)
-
+        return {
+            "success": False,
+            "error": "Hume API not configured"
+        }
     async def detect_emotion_from_text(self, text: str) -> Dict[str, Any]:
         text_lower = text.lower()
         

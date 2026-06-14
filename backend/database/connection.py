@@ -26,21 +26,21 @@ async def init_db():
     success = False
     if POSTGRES_URL and "localhost" not in POSTGRES_URL:
         try:
-            print("📡 Attempting cloud database connection...")
+            print("[Attempting] cloud database connection...")
             temp_engine = create_async_engine(POSTGRES_URL, echo=False, connect_args={"timeout": 5})
             async with temp_engine.begin() as conn:
                 await conn.run_sync(lambda x: None) # Test connection
             engine = temp_engine
             success = True
-            print("✅ Cloud Database Connected (PostgreSQL)")
+            print("[Success] Cloud Database Connected (PostgreSQL)")
         except Exception as e:
-            print(f"⚠️ Cloud Connection Failed: {e}")
-            print("🔄 Switching to LOCAL OFFLINE MODE (SQLite)...")
+            print(f"[Warning] Cloud Connection Failed: {e}")
+            print("[Switching] to LOCAL OFFLINE MODE (SQLite)...")
 
     # Fallback to SQLite if Postgres failed or not configured
     if not success:
         engine = create_async_engine(SQLITE_URL, echo=False)
-        print("🏠 Local Database Active (SQLite)")
+        print("[Active] Local Database Active (SQLite)")
 
     SessionLocal = async_sessionmaker(
         bind=engine,
@@ -53,7 +53,7 @@ async def init_db():
     from .models import Case, CallLog, Agent, DispatchUnit
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    print("🚀 Database Synchronization Complete!")
+    print("[Complete] Database Synchronization Complete!")
 
 async def get_db():
     if SessionLocal is None:

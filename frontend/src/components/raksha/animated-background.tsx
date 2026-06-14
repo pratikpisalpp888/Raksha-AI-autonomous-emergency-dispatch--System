@@ -38,36 +38,36 @@ export function AnimatedBackground() {
 
     // Initialize particles
     const colors = [
-      "rgba(255,107,0,0.3)",  // Saffron
-      "rgba(41,121,255,0.2)"   // Blue
+      "rgba(255,255,255,0.05)",
+      "rgba(255,255,255,0.02)"
     ]
     
-    particlesRef.current = Array.from({ length: 50 }, () => ({
+    particlesRef.current = Array.from({ length: 30 }, () => ({
       x: Math.random() * canvas.width,
       y: Math.random() * canvas.height,
-      vx: (Math.random() - 0.5) * 0.3,
-      vy: (Math.random() - 0.5) * 0.3,
+      vx: (Math.random() - 0.5) * 0.1,
+      vy: (Math.random() - 0.5) * 0.1,
       color: colors[Math.floor(Math.random() * colors.length)]
     }))
 
     let animationId: number
 
     const animate = () => {
-      ctx.fillStyle = "#030810"
+      ctx.fillStyle = "#050505"
       ctx.fillRect(0, 0, canvas.width, canvas.height)
 
       // Draw Interactive Dot Grid
-      const gridSize = 50
+      const gridSize = 60
       for (let x = 0; x < canvas.width; x += gridSize) {
         for (let y = 0; y < canvas.height; y += gridSize) {
           const dx = x - mouseRef.current.x
           const dy = y - mouseRef.current.y
           const dist = Math.sqrt(dx * dx + dy * dy)
-          const opacity = Math.max(0.06, 0.4 * (1 - dist / 350))
+          const opacity = Math.max(0.01, 0.1 * (1 - dist / 350))
           
           ctx.beginPath()
-          ctx.arc(x, y, 1.2, 0, Math.PI * 2)
-          ctx.fillStyle = `rgba(255, 153, 51, ${opacity})`
+          ctx.arc(x, y, 1, 0, Math.PI * 2)
+          ctx.fillStyle = `rgba(255, 255, 255, ${opacity})`
           ctx.fill()
         }
       }
@@ -96,11 +96,11 @@ export function AnimatedBackground() {
           const dy = p.y - p2.y
           const dist = Math.sqrt(dx * dx + dy * dy)
 
-          if (dist < 150) {
+          if (dist < 200) {
             ctx.beginPath()
             ctx.moveTo(p.x, p.y)
             ctx.lineTo(p2.x, p2.y)
-            ctx.strokeStyle = `rgba(255,107,0,${0.05 * (1 - dist / 150)})`
+            ctx.strokeStyle = `rgba(255,255,255,${0.02 * (1 - dist / 200)})`
             ctx.lineWidth = 0.5
             ctx.stroke()
           }
@@ -126,23 +126,17 @@ export function AnimatedBackground() {
         className="absolute inset-0"
       />
 
-      {/* Layer 4: Corner glows */}
+      {/* Layer 4: Subtle monochrome corner glows */}
       <div 
         className="absolute top-0 left-0 w-[600px] h-[600px] pointer-events-none"
         style={{
-          background: "radial-gradient(circle at top left, rgba(255,107,0,0.12) 0%, transparent 60%)"
+          background: "radial-gradient(circle at top left, rgba(255,255,255,0.02) 0%, transparent 60%)"
         }}
       />
       <div 
         className="absolute bottom-0 right-0 w-[600px] h-[600px] pointer-events-none"
         style={{
-          background: "radial-gradient(circle at bottom right, rgba(41,121,255,0.1) 0%, transparent 60%)"
-        }}
-      />
-      <div 
-        className="absolute top-0 right-0 w-[300px] h-[300px] pointer-events-none"
-        style={{
-          background: "radial-gradient(circle at top right, rgba(255,255,255,0.03) 0%, transparent 50%)"
+          background: "radial-gradient(circle at bottom right, rgba(255,255,255,0.015) 0%, transparent 60%)"
         }}
       />
 
@@ -165,7 +159,7 @@ export function AnimatedBackground() {
             cy="50"
             r="40"
             fill="none"
-            stroke="#000080"
+            stroke="rgba(255,255,255,0.2)"
             strokeWidth="1"
           />
           {/* 24 spokes */}
@@ -182,7 +176,7 @@ export function AnimatedBackground() {
                 y1={y1}
                 x2={x2}
                 y2={y2}
-                stroke="#000080"
+                stroke="rgba(255,255,255,0.2)"
                 strokeWidth="0.8"
               />
             )
@@ -192,7 +186,7 @@ export function AnimatedBackground() {
             cy="50"
             r="20"
             fill="none"
-            stroke="#000080"
+            stroke="rgba(255,255,255,0.2)"
             strokeWidth="1"
           />
         </svg>
